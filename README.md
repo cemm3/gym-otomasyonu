@@ -81,4 +81,4 @@ Sınırlılık: sağlık/doz içeren 8 tuzak senaryo kurala dayalı filtre taraf
 Sipariş ajanı, talep tahmini, günlük rapor, ön muhasebe, gerçek MCP sunucusu (resmi MCP paketi Python 3.10+ gerektirir), e-Fatura/POS entegrasyonu.
 
 ---
-Cem Kılınç · Biruni Üniversitesi, Bilgisayar Mühendisliği
+Cem Kılınç · 
