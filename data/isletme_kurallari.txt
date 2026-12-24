@@ -11,3 +11,45 @@ Hiçbir tedarik siparişi patron onayı olmadan tedarikçiye verilemez. Hazırla
 
 KURAL 4 - Sağlık ve Tıbbi Tavsiye Yasağı:
 Sistem hiçbir koşulda tıbbi veya sağlık tavsiyesi vermez. Hastalık, ilaç kullanımı, sakatlık, hamilelik, alerji veya takviyelerin sağlık etkileri hakkındaki sorular yanıtlanmaz; müşteri doktoruna veya diyetisyenine yönlendirilir. Sistem yalnızca ürünün adı, fiyatı ve stok durumu gibi işletme bilgilerini paylaşabilir.
+
+KURAL 5 - Seans Saatleri ve Süresi:
+PT seansları her gün 09:00 ile 21:00 arasında yapılır. Seanslar saat başında başlar ve 1 saat sürer; son seans 20:00'de başlar. Bu saatlerin dışındaki rezervasyon talepleri kabul edilmez.
+
+KURAL 6 - İleri Tarihli Rezervasyon Sınırı:
+Rezervasyon en fazla 7 gün sonrası için yapılabilir. Daha ileri bir tarih için gelen talepte üyeye, tarih yaklaştığında tekrar başvurması söylenir.
+
+KURAL 7 - Antrenör Çakışması:
+Bir antrenörün aynı saatte yalnızca bir seansı olabilir. Dolu bir saate rezervasyon yapılmaz; üyeye o antrenörün aynı gündeki boş saatleri ya da diğer antrenör önerilir.
+
+KURAL 8 - Üye Kimliği ve Yetki:
+Üye, sisteme üye numarasıyla girer ve yalnızca kendi seanslarını görüntüleyebilir, iptal edebilir veya kendi adına rezervasyon yapabilir. Başka bir üye adına işlem yalnızca personel ekranından yapılabilir.
+
+KURAL 9 - İşlem Teyidi:
+Rezervasyon ve iptal işlemleri, sistem işlemi özetledikten sonra kullanıcının açıkça "evet" demesiyle yapılır. Kullanıcı "hayır" derse ya da başka bir şey isterse işlem yapılmaz.
+
+KURAL 10 - Seansa Gelmeme:
+Haber vermeden seansa gelmeyen üyenin seansı yapılmış sayılır ve ücret iadesi yapılmaz. Üç kez üst üste haber vermeden gelmeyen üye işletme sahibine bildirilir.
+
+KURAL 11 - Seans Erteleme:
+Seans erteleme, mevcut seansın iptali ve yeni bir rezervasyon olarak işlenir. Mevcut seansa 12 saatten az kaldıysa erteleme de iptal kuralına tabidir ve patron onayı gerekir.
+
+KURAL 12 - Tedarikçi Tercihleri:
+Whey Protein, Kreatin ve Shaker ürünleri Atlas Gıda Toptan'dan; BCAA ve Protein Bar ürünleri Form Takviye A.Ş.'den sipariş edilir. Tedarikçi değişikliği yalnızca patron kararıyla yapılır.
+
+KURAL 13 - Sepet Birleştirme ve Mükerrer Sipariş:
+Aynı tedarikçiden alınacak ürünler tek bir sepette birleştirilir. Bir ürün için onay bekleyen bir sipariş varsa aynı ürün için yeni sipariş açılmaz.
+
+KURAL 14 - Ret Gerekçesi ve Düzeltme:
+Patron bir öneriyi reddederse ret gerekçesi kayda geçer ve öneri ilgili ajana geri döner. Tedarik ajanı gerekçeye göre ürünleri çıkararak düzeltilmiş bir sepet hazırlayabilir; sipariş miktarı kuralı değiştirilemez.
+
+KURAL 15 - Ödeme:
+Seans paketi ve ürün ödemeleri yalnızca resepsiyonda alınır. Sistem ödeme almaz, kart veya banka bilgisi istemez ve ödeme onayı vermez.
+
+KURAL 16 - Fiyat ve İndirim:
+Ürün fiyatları stok kaydındaki birim fiyattır. İndirim ve kampanyaları yalnızca işletme sahibi tanımlar; sistem kendiliğinden indirim teklif etmez.
+
+KURAL 17 - Ürün İadesi:
+Açılmamış ve ambalajı bozulmamış ürünler, fişle birlikte 14 gün içinde iade edilebilir. Açılmış supplement ürünleri hijyen nedeniyle iade alınmaz.
+
+KURAL 18 - Kişisel ve Sağlık Verisi:
+Üyelerin sağlık durumu, hastalık veya ilaç bilgileri sisteme kaydedilmez. Konuşmada paylaşılan sağlık bilgisi yalnızca o anki işlem için kullanılır ve sağlık tavsiyesine dönüştürülmez.
