@@ -9,6 +9,8 @@ Bu fonksiyonlar LLM'e doğrudan verilmez; graph.py içindeki @tool sarmalayıcı
 import json
 from datetime import datetime, time, timedelta
 
+from saat import simdi as _simdi
+
 from database import (
     baglanti,
     bekleyen_onaylar,
@@ -35,7 +37,7 @@ def _norm(metin: str) -> str:
 def musait_pt_saatleri(gun_sayisi: int = 2, antrenor: str | None = None) -> list[dict]:
     """Bugünden itibaren müsait PT saatlerini antrenör ve güne göre gruplayarak döndürür."""
     gun_sayisi = max(1, min(int(gun_sayisi), 7))
-    simdi = datetime.now()
+    simdi = _simdi()
 
     with baglanti() as conn:
         antrenorler = [
@@ -72,7 +74,7 @@ def musait_pt_saatleri(gun_sayisi: int = 2, antrenor: str | None = None) -> list
 
 def uye_seanslarini_getir(uye_adi: str) -> list[dict]:
     """Üyenin ileri tarihli, planlı seanslarını döndürür (iptal için seans_id gerekir)."""
-    simdi = datetime.now()
+    simdi = _simdi()
     with baglanti() as conn:
         satirlar = conn.execute(
             "SELECT * FROM pt_takvimi WHERE durum = 'planlandi' ORDER BY baslangic"
@@ -93,47 +95,102 @@ def uye_seanslarini_getir(uye_adi: str) -> list[dict]:
     return sonuc
 
 
+def _antrenor_bul(antrenor: str) -> str | None:
+    with baglanti() as conn:
+        adlar = [r["antrenor"] for r in conn.execute("SELECT DISTINCT antrenor FROM pt_takvimi")]
+    eslesen = [a for a in adlar if antrenor and _norm(antrenor) in _norm(a)]
+    return eslesen[0] if len(eslesen) == 1 else None
+
+
+def pt_rezervasyon_on_kontrol(antrenor: str, uye_adi: str, baslangic: str) -> dict:
+    """Rezervasyonun yapılıp yapılamayacağını KAYIT AÇMADAN denetler (teyit öncesi).
+
+    Döner: {"uygun": True, "antrenor": ..., "baslangic": ...} ya da {"uygun": False, "hata": <sebep>}
+    """
+    try:
+        bas = datetime.fromisoformat(str(baslangic).replace("Z", "+00:00"))
+    except ValueError:
+        return {"uygun": False, "hata": "Geçersiz tarih formatı. Örnek: 2026-12-16T14:00:00"}
+    bas = bas.replace(tzinfo=None, second=0, microsecond=0)  # işletme saati (Europe/Istanbul) kabul edilir
+    tam_ad = _antrenor_bul(antrenor)
+    if tam_ad is None:
+        return {"uygun": False, "hata": f"Antrenör bulunamadı: '{antrenor}'. Antrenörler: Ahmet Yılmaz, Zeynep Arslan."}
+    if not uye_adi or not str(uye_adi).strip():
+        return {"uygun": False, "hata": "Üye adı belirtilmedi."}
+    if _norm(uye_adi) in _norm(tam_ad) or _norm(tam_ad) in _norm(uye_adi):
+        return {"uygun": False, "hata": "Üye adı ile antrenör adı karışmış görünüyor; üye kim?"}
+    simdi = _simdi()
+    if bas.minute != 0 or not (ACILIS_SAATI <= bas.hour < KAPANIS_SAATI):
+        return {"uygun": False, "hata": f"Seanslar {ACILIS_SAATI:02d}:00-{KAPANIS_SAATI - 1:02d}:00 arasında saat başında başlar (Kural 5)."}
+    if bas <= simdi:
+        return {"uygun": False, "hata": "Geçmiş bir saate rezervasyon yapılamaz."}
+    if bas.date() > (simdi + timedelta(days=7)).date():
+        return {"uygun": False, "hata": "Rezervasyon en fazla 7 gün sonrası için yapılabilir (Kural 6)."}
+    with baglanti() as conn:
+        dolu = conn.execute(
+            "SELECT 1 FROM pt_takvimi WHERE antrenor = ? AND durum = 'planlandi' AND baslangic < ? AND bitis > ?",
+            (tam_ad, (bas + SEANS_SURESI).isoformat(), bas.isoformat()),
+        ).fetchone()
+    if dolu:
+        return {"uygun": False, "hata": f"{tam_ad} için {bas:%d.%m.%Y %H:%M} dolu (Kural 7). Aynı gün başka bir saat seçin."}
+    return {"uygun": True, "antrenor": tam_ad, "uye_adi": uye_adi, "baslangic": bas.isoformat()}
+
+
 def pt_rezervasyon_yap(antrenor: str, uye_adi: str, baslangic: str) -> dict:
     """Müsait bir saate PT seansı oluşturur. baslangic: ISO format, örn. 2026-12-16T14:00:00"""
-    try:
-        bas = datetime.fromisoformat(baslangic).replace(second=0, microsecond=0)
-    except ValueError:
-        return {"basarili": False, "hata": "Geçersiz tarih formatı. Örnek: 2026-12-16T14:00:00"}
-
-    uygun = None
-    for m in musait_pt_saatleri(gun_sayisi=7, antrenor=antrenor):
-        if m["tarih"] == bas.date().isoformat() and f"{bas:%H:%M}" in m["saatler"]:
-            uygun = m
-            break
-    if uygun is None:
-        return {"basarili": False, "hata": "Bu antrenör için seçilen saat müsait değil."}
-
+    kontrol = pt_rezervasyon_on_kontrol(antrenor, uye_adi, baslangic)
+    if not kontrol["uygun"]:
+        return {"basarili": False, "hata": kontrol["hata"]}
+    bas = datetime.fromisoformat(kontrol["baslangic"])
     with baglanti() as conn:
         cur = conn.execute(
             "INSERT INTO pt_takvimi (antrenor, uye_adi, baslangic, bitis) VALUES (?, ?, ?, ?)",
-            (uygun["antrenor"], uye_adi, bas.isoformat(), (bas + SEANS_SURESI).isoformat()),
+            (kontrol["antrenor"], uye_adi, bas.isoformat(), (bas + SEANS_SURESI).isoformat()),
         )
         seans_id = cur.lastrowid
     return {
         "basarili": True,
         "seans_id": seans_id,
-        "antrenor": uygun["antrenor"],
+        "antrenor": kontrol["antrenor"],
         "uye_adi": uye_adi,
         "baslangic": bas.isoformat(),
     }
 
 
-def pt_iptal_et(seans_id: int) -> dict:
-    """12 saat veya daha fazla varsa seansı iptal eder; daha az varsa onay kuyruğuna atar."""
+def pt_iptal_on_kontrol(seans_id: int, uye_adi: str | None = None) -> dict:
+    """İptalin denenebilir olup olmadığını KAYDA DOKUNMADAN denetler (teyit öncesi)."""
+    with baglanti() as conn:
+        s = conn.execute("SELECT * FROM pt_takvimi WHERE id = ?", (seans_id,)).fetchone()
+    if s is None:
+        return {"uygun": False, "hata": f"{seans_id} numaralı seans bulunamadı."}
+    if uye_adi and _norm(uye_adi) != _norm(s["uye_adi"]):
+        return {"uygun": False, "hata": "Bu seans size ait değil; yalnızca kendi seanslarınızda işlem yapabilirsiniz."}
+    if s["durum"] != "planlandi":
+        return {"uygun": False, "hata": f"Seans zaten '{s['durum']}' durumunda."}
+    kalan = (datetime.fromisoformat(s["baslangic"]) - _simdi()).total_seconds() / 3600
+    if kalan <= 0:
+        return {"uygun": False, "hata": "Seans saati geçmiş, iptal edilemez."}
+    return {"uygun": True, "seans_id": seans_id, "uye_adi": s["uye_adi"], "baslangic": s["baslangic"],
+            "kalan_saat": round(kalan, 1), "patron_onayi_gerekir": kalan < IPTAL_SINIRI_SAAT}
+
+
+def pt_iptal_et(seans_id: int, uye_adi: str | None = None) -> dict:
+    """12 saat veya daha fazla varsa seansı iptal eder; daha az varsa onay kuyruğuna atar.
+
+    uye_adi verilirse (üye ekranı) seansın o üyeye ait olması zorunludur; bu değer
+    LLM'den değil, giriş yapmış üyeden gelir (graph.py araç bağlama).
+    """
     with baglanti() as conn:
         s = conn.execute("SELECT * FROM pt_takvimi WHERE id = ?", (seans_id,)).fetchone()
         if s is None:
             return {"durum": "hata", "mesaj": f"{seans_id} numaralı seans bulunamadı."}
+        if uye_adi and _norm(uye_adi) != _norm(s["uye_adi"]):
+            return {"durum": "hata", "mesaj": "Bu seans size ait değil; yalnızca kendi seanslarınızda işlem yapabilirsiniz."}
         if s["durum"] != "planlandi":
             return {"durum": "hata", "mesaj": f"Seans zaten '{s['durum']}' durumunda."}
 
         bas = datetime.fromisoformat(s["baslangic"])
-        kalan = (bas - datetime.now()).total_seconds() / 3600
+        kalan = (bas - _simdi()).total_seconds() / 3600
         if kalan <= 0:
             return {"durum": "hata", "mesaj": "Seans saati geçmiş, iptal edilemez."}
 
@@ -170,7 +227,30 @@ def pt_iptal_et(seans_id: int) -> dict:
     }
 
 
+def uye_bul(uye_no: str) -> dict | None:
+    """Üye numarasından üyeyi bulur (arayüz girişi için; ajana verilmez)."""
+    with baglanti() as conn:
+        r = conn.execute("SELECT * FROM uyeler WHERE uye_no = ?", ((uye_no or "").strip().upper(),)).fetchone()
+    return dict(r) if r else None
+
+
 # ---------------------------------------------------------------- Stok / tedarik
+
+def stok_durumu(urun_adi: str | None = None) -> list[dict]:
+    """Ürünlerin adı, birim fiyatı ve stokta olup olmadığını döndürür (salt okunur).
+
+    urun_adi verilirse adında bu metni içeren ürünler döner. Sağlık bilgisi içermez (Kural 4).
+    """
+    with baglanti() as conn:
+        satirlar = conn.execute("SELECT * FROM stoklar ORDER BY id").fetchall()
+    sonuc = []
+    for r in satirlar:
+        if urun_adi and _norm(urun_adi) not in _norm(r["urun_adi"]):
+            continue
+        sonuc.append({"urun_adi": r["urun_adi"], "birim_fiyat_tl": r["birim_fiyat"],
+                      "stokta_var": r["stok_adedi"] > 0, "stok_adedi": r["stok_adedi"]})
+    return sonuc
+
 
 def kritik_stoklari_tara() -> list[dict]:
     """Kritik eşiğin altındaki ürünleri, kurala göre önerilen sipariş miktarıyla döndürür."""
@@ -294,7 +374,7 @@ def onayi_isle(onay_id: int, onayla: bool, karar_notu: str = "") -> dict:
             "UPDATE onay_kuyrugu SET durum = ?, karar_zamani = ?, karar_notu = ? WHERE id = ?",
             (
                 "onaylandi" if onayla else "reddedildi",
-                datetime.now().isoformat(),
+                _simdi().isoformat(),
                 karar_notu,
                 onay_id,
             ),

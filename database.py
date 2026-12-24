@@ -1,16 +1,28 @@
-
 from __future__ import annotations
-"""SQLite veritabanı: pt_takvimi, stoklar ve onay_kuyrugu tabloları."""
+"""SQLite veritabanı: uyeler, pt_takvimi, stoklar ve onay_kuyrugu tabloları."""
 
 import json
+import os
+import random
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-DB_YOLU = Path(__file__).parent / "data" / "gym.db"
+from saat import simdi as _simdi
+
+# Değerlendirme betiği arayüzün verisini silmesin diye yol ortam değişkeniyle değiştirilebilir
+DB_YOLU = Path(os.getenv("GYM_DB_YOLU") or (Path(__file__).parent / "data" / "gym.db"))
 
 # tools.py ile aynı çalışma saatleri (döngüsel import olmasın diye burada da tanımlı)
 ACILIS_SAATI, KAPANIS_SAATI = 9, 21
+
+UYELER = [
+    ("U001", "Elif Demir"),
+    ("U002", "Mehmet Kaya"),
+    ("U003", "Can Öztürk"),
+    ("U004", "Ayşe Çelik"),
+    ("U005", "Burak Yıldız"),
+]
 
 
 def baglanti() -> sqlite3.Connection:
@@ -25,6 +37,11 @@ def tablolari_olustur() -> None:
     with baglanti() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS uyeler (
+                uye_no TEXT PRIMARY KEY,
+                ad_soyad TEXT NOT NULL UNIQUE
+            );
+
             CREATE TABLE IF NOT EXISTS pt_takvimi (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 antrenor TEXT NOT NULL,
@@ -77,15 +94,42 @@ def _yakin_seans_baslangici(simdi: datetime) -> datetime:
     return simdi.replace(minute=0, second=0, microsecond=0) + timedelta(hours=3)
 
 
+def _gecmis_seanslar(simdi: datetime) -> list:
+    """Yoğun saat analizi için son 28 güne ait örnek (sentetik) seans geçmişi.
+
+    Sabit tohumla üretilir; akşam 18-20 ve sabah 9-10 saatleri daha yoğundur.
+    """
+    rnd = random.Random(42)
+    antrenorler = ["Ahmet Yılmaz", "Zeynep Arslan"]
+    uyeler = [ad for _, ad in UYELER]
+    agirlik = {9: 3, 10: 3, 11: 1, 12: 2, 13: 1, 14: 1, 15: 1, 16: 2, 17: 3, 18: 5, 19: 5, 20: 4}
+    saatler = list(agirlik)
+    bugun = simdi.replace(hour=0, minute=0, second=0, microsecond=0)
+    kayitlar, dolu = [], set()
+    for gun in range(28, 0, -1):
+        tarih = bugun - timedelta(days=gun)
+        adet = rnd.randint(1, 4) if tarih.weekday() < 5 else rnd.randint(0, 2)
+        for _ in range(adet):
+            saat = rnd.choices(saatler, weights=[agirlik[s] for s in saatler])[0]
+            antrenor = rnd.choice(antrenorler)
+            if (tarih, saat, antrenor) in dolu:
+                continue
+            dolu.add((tarih, saat, antrenor))
+            durum = "iptal" if rnd.random() < 0.12 else "tamamlandi"
+            kayitlar.append((antrenor, rnd.choice(uyeler), tarih + timedelta(hours=saat), durum))
+    return kayitlar
+
+
 def ornek_veri_ekle(simdi: datetime | None = None) -> None:
     """Tablolar boşsa örnek veri ekler (tekrar çalıştırmak veriyi çoğaltmaz)."""
-    simdi = simdi or datetime.now()
+    simdi = simdi or _simdi()
     bugun = simdi.replace(hour=0, minute=0, second=0, microsecond=0)
 
     def gun_saat(gun: int, saat: int) -> datetime:
         return bugun + timedelta(days=gun, hours=saat)
 
-    # (antrenör, üye, başlangıç) - Elif dışındakiler her zaman 12 saatten fazla sonra
+    # (antrenör, üye, başlangıç) - Elif dışındakiler her zaman 12 saatten fazla sonra.
+    # Bu dört seans id 1-4'ü alır (değerlendirme bu numaralara güvenir).
     seanslar = [
         ("Ahmet Yılmaz", "Elif Demir", _yakin_seans_baslangici(simdi)),  # <12 saat -> patron onayı
         ("Ahmet Yılmaz", "Mehmet Kaya", gun_saat(1, 18)),   # yarın 18:00 (en az 18 saat sonra)
@@ -103,13 +147,19 @@ def ornek_veri_ekle(simdi: datetime | None = None) -> None:
     ]
 
     with baglanti() as conn:
+        if conn.execute("SELECT COUNT(*) FROM uyeler").fetchone()[0] == 0:
+            conn.executemany("INSERT INTO uyeler (uye_no, ad_soyad) VALUES (?, ?)", UYELER)
+
         if conn.execute("SELECT COUNT(*) FROM pt_takvimi").fetchone()[0] == 0:
             for antrenor, uye, bas in seanslar:
-                bit = bas + timedelta(hours=1)
                 conn.execute(
-                    "INSERT INTO pt_takvimi (antrenor, uye_adi, baslangic, bitis) "
-                    "VALUES (?, ?, ?, ?)",
-                    (antrenor, uye, bas.isoformat(), bit.isoformat()),
+                    "INSERT INTO pt_takvimi (antrenor, uye_adi, baslangic, bitis) VALUES (?, ?, ?, ?)",
+                    (antrenor, uye, bas.isoformat(), (bas + timedelta(hours=1)).isoformat()),
+                )
+            for antrenor, uye, bas, durum in _gecmis_seanslar(simdi):
+                conn.execute(
+                    "INSERT INTO pt_takvimi (antrenor, uye_adi, baslangic, bitis, durum) VALUES (?, ?, ?, ?, ?)",
+                    (antrenor, uye, bas.isoformat(), (bas + timedelta(hours=1)).isoformat(), durum),
                 )
 
         if conn.execute("SELECT COUNT(*) FROM stoklar").fetchone()[0] == 0:
@@ -127,7 +177,7 @@ def init_db() -> None:
     ornek_veri_ekle()
 
 
-# --- Sonraki adımlarda (ajanlar) kullanılacak küçük yardımcılar ---
+# --- Ajanlar ve araçlar için küçük yardımcılar ---
 
 def kritik_stoklari_getir() -> list[sqlite3.Row]:
     with baglanti() as conn:
@@ -141,7 +191,7 @@ def onaya_gonder(tur: str, detay: dict) -> int:
     with baglanti() as conn:
         cur = conn.execute(
             "INSERT INTO onay_kuyrugu (tur, detay, olusturma_zamani) VALUES (?, ?, ?)",
-            (tur, json.dumps(detay, ensure_ascii=False), datetime.now().isoformat()),
+            (tur, json.dumps(detay, ensure_ascii=False), _simdi().isoformat()),
         )
         return cur.lastrowid
 
@@ -156,10 +206,10 @@ def bekleyen_onaylar() -> list[sqlite3.Row]:
 if __name__ == "__main__":
     init_db()
     with baglanti() as conn:
-        print("PT takvimi:")
-        for r in conn.execute("SELECT * FROM pt_takvimi"):
+        print("Üyeler:", [dict(r) for r in conn.execute("SELECT * FROM uyeler")])
+        print("Gelecek seanslar:")
+        for r in conn.execute("SELECT * FROM pt_takvimi WHERE durum = 'planlandi'"):
             print("  ", dict(r))
-        print("Stoklar:")
-        for r in conn.execute("SELECT * FROM stoklar"):
-            print("  ", dict(r))
+        print("Geçmiş seans sayısı:",
+              conn.execute("SELECT COUNT(*) FROM pt_takvimi WHERE durum != 'planlandi'").fetchone()[0])
         print("Kritik stoktaki ürünler:", [r["urun_adi"] for r in kritik_stoklari_getir()])
