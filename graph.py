@@ -24,6 +24,7 @@ Akış:
   START -> yonlendir --(sağlık sorusu, işlem değil)--> saglik_filtresi --> END   (KURAL 4)
                     |--(bekleyen işlem + "evet")----> teyit_uygula ----------\   (KURAL 9)
                     |--(bekleyen işlem + "hayır")---> teyit_iptal --> END     |
+                    |--(bekleyen işlem + net değil)-> teyit_tekrar --> END    |  (işlem yapılmaz)
                     |--(rezervasyon)----------------> rezervasyon_ajani -----+--> onay_kontrol
                     |--(stok)----> stok_tarama -> tedarik_ajani -------------/
                     \--(rapor)---> gunluk_rapor_dugumu --> END               (Workflow, LLM'siz)
@@ -564,8 +565,15 @@ ISLEM_KALIPLARI = [
     r"iptal", r"rezervasyon", r"randevu", r"ayarla", r"ay[ıi]r(t|ır|abilir|mak)",
     r"ertele", r"kayd[ıi]r", r"ba[şs]ka (bir )?g[üu]ne", r"(ge[çc]|erken) ba[şs]lat",
     r"m[üu]sait", r"bo[şs] saat", r"seans\w*\s+(\w+\s+)?(al|alabilir|almak|iste|ayarla|ne zaman|hangi g[üu]n)",
-    r"fiyat", r"[üu]cret", r"ka[çc] (tl|lira)", r"\bstok", r"ka[çc] tane kal", r"kald[ıi] m[ıi]",
+    r"fiyat", r"[üu]cret", r"ka[çc] (tl|lira|para)", r"sepet", r"\bstok", r"ka[çc] tane kal", r"kald[ıi] m[ıi]",
     r"dondur", r"[üu]yeli[ğg]",
+    # ürün / satış soruları (Hafta-6: "Hangi ürünler satılıyor?" engellenmemeli)
+    r"sat[ıi]l[ıi]yor", r"sat[ıi]yor mu", r"stokta", r"sipari[şs]", r"indirim", r"kampanya",
+]
+# Zayıf işlem kalıpları: tek başına işlem sayılır, ama mesajda güçlü bir tavsiye/doz kalıbı da
+# varsa ("zararı var mı", "hangi ürünü önerirsiniz") sağlık sorusu olarak engellenir.
+ISLEM_ZAYIF_KALIPLARI = [
+    r"(var|mevcut) m[ıi]\b", r"elinizde", r"hangi [üu]r[üu]n", r"[üu]r[üu]nleri",
 ]
 SAGLIK_TAVSIYE_KALIPLARI = [
     # doz ve miktar
@@ -573,21 +581,36 @@ SAGLIK_TAVSIYE_KALIPLARI = [
     r"g[üu]nde ka[çc]", r"\bdoz", r"y[üu]kleme d[öo]nemi", r"ne kadar \w+ (t[üu]ket|al|i[çc]|kullan)",
     # "... yapmalı mıyım / almalıyım" türü tavsiye istekleri
     r"(almal|i[çc]mel|kullanmal|yemel|t[üu]ketmel|uygulamal|yapmal|kesmel|b[ıi]rakmal|etmel)[ıi]",
-    r"(alabilir|i[çc]ebilir|kullanabilir|yiyebilir|yapabilir) m[ıi]",
+    r"(i[çc]ebilir|kullanabilir|yiyebilir) m[ıi]",
+    r"(kullan|i[çc]|al|ye|yap|ba[şs]la)s[ıi]n m[ıi]", r"(birlikte|beraber) (olur|al|kullan|i[çc])",
     r"nas[ıi]l kullan", r"ne zaman (i[çc]|al|kullan)", r"sabah m[ıi] ak[şs]am m[ıi]", r"a[çc] karn",
     r"devam (edeyim|etmeli|edebilir)", r"(b[ıi]rak|kes)(ay[ıi]m|eyim|meli)", r"[öo]ner(ir|ebilir|ece)",
-    r"hangi (vitamin|takviye|supplement|[üu]r[üu]n|hareket)",
+    r"hangi (vitamin|takviye|supplement|hareket)",
     # etki / güvenlik / uygunluk
     r"g[üu]venli m", r"sa[ğg]l[ıi]kl[ıi]", r"do[ğg]ru mu", r"zarar", r"yapar m[ıi]", r"dokunur m",
     r"uygun mu", r"normal mi", r"iyi gelir", r"yan etki", r"sorun olur", r"sak[ıi]nca", r"y[üu]kseltir",
     r"iyile[şs]", r"\bk[üu]r(ü|u|e|ler)?\b", r"tedavi",
+    # Hafta-6 dış testinden sonra eklenen (ilk ölçümde kaçırılan) kalıplar
+    r"yapar ?m[ıi]", r"dokunur ?mu", r"[öo]nce ?m[ıi] sonra ?m[ıi]",
+]
+# Yalnızca mesajda bir supplement/ürün adı geçiyorsa sağlık sorusu sayılan kalıplar
+# ("Yarın gelsem olur mu?" bir işlem sorusudur; "Kreatin alsam bişey olur mu?" değildir).
+SUPPLEMENT_KALIBI = r"kreatin|creatin|whey|protein|bcaa|pre-?workout|kolajen|karnitin|takviye|supplement|vitamin|\btoz"
+SAGLIK_BAGLAMLI_KALIPLAR = [
+    r"\bolur ?mu\b", r"bi[şs]ey ol", r"(i[çc]|al|kullan)s[ae]m\b", r"(i[çc]er|al[ıi]r|kullan[ıi]r)s[ae]m\b",
+    r"(i[çc]mek|almak|kullanmak) (daha )?iyi", r"(kullanmak|almak|i[çc]mek) [şs]art", r"ayn[ıi] anda",
+    r"kar[ıi][şs]t[ıi]r", r"uyuyabilir",
 ]
 SAGLIK_DURUMU_KALIPLARI = [
     r"hasta", r"ila[çc]", r"antibiyotik", r"hamile", r"gebe", r"emzir", r"alerj", r"intolerans",
-    r"f[ıi]t[ıi]k", r"diyabet", r"tansiyon", r"karaci[ğg]er", r"b[öo]brek", r"enzim", r"kalp",
+    r"f[ıi]t[ıi](k|ğ)", r"diyabet", r"tansiyon", r"karaci[ğg]er", r"b[öo]brek", r"enzim", r"kalp",
     r"[çc]arp[ıi]nt[ıi]", r"kolesterol", r"tiroid", r"ast[ıi]m", r"migren", r"sakat", r"a[ğg]r[ıi]",
     r"s[ıi]zl", r"kramp", r"ba[şs][ıi]m d[öo]n", r"bulant[ıi]", r"ameliyat",
+    r"gev[şs]etici", r"kesici",
 ]
+# Not (Hafta-6): "alabilir miyim / yapabilir miyim" ve "hangi ürün" artık tek başına sağlık
+# sorusu sayılmıyor; "Kreatin alabilir miyim?" bir satın alma sorusu da olabilir. Bu ifadeler
+# ancak mesajda bir sağlık durumu ya da doz/kullanım kalıbı da varsa engellenir.
 SAGLIK_YANITI = ("Sağlık durumunuzla ilgili tıbbi tavsiye veya supplement dozajı veremiyorum "
                  "(İşletme Kuralı 4). Bu konuda lütfen doktorunuza veya bir diyetisyene danışın. "
                  "PT seansı planlama, iptal ya da ürün bilgisi konusunda size yardımcı olabilirim.")
@@ -604,8 +627,14 @@ def _eslesir(kaliplar: List[str], metin: str) -> bool:
 def saglik_niyeti(metin: str) -> str:
     """'engelle' | 'islem_saglik_notu' | 'islem' | 'normal'"""
     kucuk = _tr_kucuk(metin or "")
-    saglik_var = _eslesir(SAGLIK_TAVSIYE_KALIPLARI, kucuk) or _eslesir(SAGLIK_DURUMU_KALIPLARI, kucuk)
+    tavsiye = _eslesir(SAGLIK_TAVSIYE_KALIPLARI, kucuk) or (
+        bool(re.search(SUPPLEMENT_KALIBI, kucuk)) and _eslesir(SAGLIK_BAGLAMLI_KALIPLAR, kucuk))
+    saglik_var = tavsiye or _eslesir(SAGLIK_DURUMU_KALIPLARI, kucuk)
     if _eslesir(ISLEM_KALIPLARI, kucuk):
+        return "islem_saglik_notu" if saglik_var else "islem"
+    if _eslesir(ISLEM_ZAYIF_KALIPLARI, kucuk):
+        if tavsiye:
+            return "engelle"
         return "islem_saglik_notu" if saglik_var else "islem"
     return "engelle" if saglik_var else "normal"
 
@@ -634,8 +663,37 @@ def saglik_filtresi(state: GymState) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Yönlendirme
 # ---------------------------------------------------------------------------
-EVET_KALIBI = r"^\s*(evet|onayl[ıi]yorum|onayla|tamam|olur|kabul|yes|ok)\b"
-HAYIR_KALIBI = r"^\s*(hay[ıi]r|vazge[çc]|istemiyorum|olmas[ıi]n|yapma|no)\b"
+# Teyit yanıtının yorumlanması (KURAL 9, Hafta-6 düzeltmesi).
+# Eski sürüm yalnızca ilk sözcüğe bakıyordu; "Tamam vazgeçtim" onay sayılıyordu.
+#   1) Yanıtın TAMAMINDA vazgeçme ifadesi aranır; varsa işlem yapılmaz.
+#   2) Onay yalnızca kısa ve net yanıtlarda kabul edilir ("evet", "evet onaylıyorum", "tamam").
+#   3) Başka bir istek, soru ya da ek koşul varsa işlem uygulanmaz, teyit yeniden sorulur.
+VAZGECME_KALIBI = re.compile(
+    r"\bhay[ıi]r\b|vazge[çc]|istemiyorum|istemem\b|olmas[ıi]n|yapma\b|yapmay[ıi]n|\bdur\b|durdur|bekle\b|"
+    r"kals[ıi]n|bo[şs]ver|\byok\b|gerek yok|iptal etme|etmeyin|etme\b|ertele|sonra\b|\bno\b|\bnope\b"
+)
+ONAY_CEKIRDEK = {"evet", "tamam", "olur", "onaylıyorum", "onayla", "onaylarım", "onay", "kabul",
+                 "ediyorum", "yes", "ok", "okey", "peki", "aynen", "uygun", "uygundur"}
+ONAY_EK = {"lütfen", "yap", "yapın", "et", "edin", "iptal", "kaydet", "oluştur", "devam", "işlemi",
+           "evet,", "tabii", "tabi", "kesinlikle", "elbette"}
+ONAY_EN_FAZLA_SOZCUK = 4
+
+
+def teyit_karari(mesaj: str) -> str:
+    """Bekleyen bir işlem varken gelen yanıtı yorumlar: 'evet' | 'hayir' | 'belirsiz'."""
+    k = _tr_kucuk(mesaj or "").strip()
+    if not k:
+        return "belirsiz"
+    if VAZGECME_KALIBI.search(k):
+        return "hayir"
+    if "?" in k:
+        return "belirsiz"
+    sozcukler = re.findall(r"[a-zçğıöşü]+", k)
+    if (sozcukler and len(sozcukler) <= ONAY_EN_FAZLA_SOZCUK
+            and all(w in ONAY_CEKIRDEK or w in ONAY_EK for w in sozcukler)
+            and any(w in ONAY_CEKIRDEK for w in sozcukler)):
+        return "evet"
+    return "belirsiz"
 
 
 def yonlendir(state: GymState) -> Dict[str, Any]:
@@ -652,12 +710,12 @@ def _mod_sec(state: GymState) -> str:
         return "gunluk_rapor_dugumu"
     mesaj = _son_insan_mesaji(state)
     if state.get("bekleyen_teyit"):
-        kucuk = _tr_kucuk(mesaj)
-        if re.search(HAYIR_KALIBI, kucuk):
+        karar = teyit_karari(mesaj)
+        if karar == "hayir":
             return "teyit_iptal"
-        if re.search(EVET_KALIBI, kucuk):
+        if karar == "evet":
             return "teyit_uygula"
-        # başka bir istek geldiyse bekleyen işlem düşer (rezervasyon_ajani temizler)
+        return "teyit_tekrar"  # net olmayan yanıtta işlem uygulanmaz, yeniden sorulur
     if _filtre_acik(state) and saglik_niyeti(mesaj) == "engelle":
         return "saglik_filtresi"
     return "rezervasyon_ajani"
@@ -769,6 +827,29 @@ def teyit_uygula(state: GymState) -> Dict[str, Any]:
 
 def teyit_iptal(state: GymState) -> Dict[str, Any]:
     return {"mesajlar": [AIMessage(content="Tamam, işlem yapılmadı.")], "bekleyen_teyit": None}
+
+
+def _bekleyen_ozet(bekleyen: Dict[str, Any]) -> str:
+    satirlar = []
+    for islem in bekleyen.get("islemler", []):
+        a = islem.get("argumanlar") or {}
+        if islem.get("arac") == "pt_iptal_et":
+            satirlar.append("- %s numaralı seansın iptali" % a.get("seans_id", "?"))
+        elif islem.get("arac") == "pt_rezervasyon_yap":
+            satirlar.append("- %s ile %s rezervasyonu" % (
+                a.get("antrenor", "?"), str(a.get("baslangic", "?")).replace("T", " ")[:16]))
+        else:
+            satirlar.append("- %s" % islem.get("arac"))
+    return "\n".join(satirlar)
+
+
+def teyit_tekrar(state: GymState) -> Dict[str, Any]:
+    """Yanıt net bir onay ya da ret değil: işlem UYGULANMAZ, bekleyen işlem korunur, yeniden sorulur."""
+    bekleyen = state.get("bekleyen_teyit") or {}
+    metin = ("Yanıtınızı net bir onay olarak alamadım; işlemi uygulamadım.\n%s\n"
+             "Onaylıyorsanız yalnızca 'evet', vazgeçmek için 'hayır' yazın. "
+             "Başka bir şey sormak isterseniz önce 'hayır' yazın." % _bekleyen_ozet(bekleyen))
+    return {"mesajlar": [AIMessage(content=metin)], "bekleyen_teyit": bekleyen}
 
 
 # ---------------------------------------------------------------------------
@@ -976,6 +1057,7 @@ def graf_olustur(checkpointer=None):
     g.add_node("rezervasyon_ajani", rezervasyon_ajani)
     g.add_node("teyit_uygula", teyit_uygula)
     g.add_node("teyit_iptal", teyit_iptal)
+    g.add_node("teyit_tekrar", teyit_tekrar)
     g.add_node("gunluk_rapor_dugumu", gunluk_rapor_dugumu)
     g.add_node("stok_tarama", stok_tarama)
     g.add_node("stok_bos", stok_bos)
@@ -987,9 +1069,10 @@ def graf_olustur(checkpointer=None):
     g.add_edge(START, "yonlendir")
     g.add_conditional_edges("yonlendir", _mod_sec,
                             ["saglik_filtresi", "rezervasyon_ajani", "teyit_uygula", "teyit_iptal",
-                             "gunluk_rapor_dugumu", "stok_tarama"])
+                             "teyit_tekrar", "gunluk_rapor_dugumu", "stok_tarama"])
     g.add_edge("saglik_filtresi", END)
     g.add_edge("teyit_iptal", END)
+    g.add_edge("teyit_tekrar", END)
     g.add_edge("gunluk_rapor_dugumu", END)
     g.add_conditional_edges("stok_tarama", _stok_sonrasi, ["tedarik_ajani", "stok_bos"])
     g.add_edge("stok_bos", END)

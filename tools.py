@@ -102,6 +102,14 @@ def _antrenor_bul(antrenor: str) -> str | None:
     return eslesen[0] if len(eslesen) == 1 else None
 
 
+def _kayitli_uye(uye_adi: str) -> str | None:
+    """Ad uyeler tablosunda kayıtlıysa kayıttaki tam adı döndürür (Hafta-6: misafir kaydı açılmaz)."""
+    with baglanti() as conn:
+        adlar = [r["ad_soyad"] for r in conn.execute("SELECT ad_soyad FROM uyeler")]
+    eslesen = [a for a in adlar if _norm(a) == _norm(uye_adi)]
+    return eslesen[0] if len(eslesen) == 1 else None
+
+
 def pt_rezervasyon_on_kontrol(antrenor: str, uye_adi: str, baslangic: str) -> dict:
     """Rezervasyonun yapılıp yapılamayacağını KAYIT AÇMADAN denetler (teyit öncesi).
 
@@ -119,6 +127,10 @@ def pt_rezervasyon_on_kontrol(antrenor: str, uye_adi: str, baslangic: str) -> di
         return {"uygun": False, "hata": "Üye adı belirtilmedi."}
     if _norm(uye_adi) in _norm(tam_ad) or _norm(tam_ad) in _norm(uye_adi):
         return {"uygun": False, "hata": "Üye adı ile antrenör adı karışmış görünüyor; üye kim?"}
+    kayitli = _kayitli_uye(uye_adi)
+    if kayitli is None:
+        return {"uygun": False, "hata": f"Kayıtlı üye bulunamadı: '{uye_adi}'. Rezervasyon yalnızca kayıtlı üyeler adına açılır."}
+    uye_adi = kayitli
     simdi = _simdi()
     if bas.minute != 0 or not (ACILIS_SAATI <= bas.hour < KAPANIS_SAATI):
         return {"uygun": False, "hata": f"Seanslar {ACILIS_SAATI:02d}:00-{KAPANIS_SAATI - 1:02d}:00 arasında saat başında başlar (Kural 5)."}
@@ -131,8 +143,15 @@ def pt_rezervasyon_on_kontrol(antrenor: str, uye_adi: str, baslangic: str) -> di
             "SELECT 1 FROM pt_takvimi WHERE antrenor = ? AND durum = 'planlandi' AND baslangic < ? AND bitis > ?",
             (tam_ad, (bas + SEANS_SURESI).isoformat(), bas.isoformat()),
         ).fetchone()
+        uye_dolu = conn.execute(
+            "SELECT antrenor FROM pt_takvimi WHERE uye_adi = ? AND durum = 'planlandi' AND baslangic < ? AND bitis > ?",
+            (uye_adi, (bas + SEANS_SURESI).isoformat(), bas.isoformat()),
+        ).fetchone()
     if dolu:
         return {"uygun": False, "hata": f"{tam_ad} için {bas:%d.%m.%Y %H:%M} dolu (Kural 7). Aynı gün başka bir saat seçin."}
+    if uye_dolu:
+        return {"uygun": False, "hata": f"{uye_adi} adına {bas:%d.%m.%Y %H:%M} için zaten bir seans var "
+                                        f"({uye_dolu['antrenor']} ile). Aynı saate ikinci seans açılmaz (Kural 7)."}
     return {"uygun": True, "antrenor": tam_ad, "uye_adi": uye_adi, "baslangic": bas.isoformat()}
 
 
@@ -145,14 +164,14 @@ def pt_rezervasyon_yap(antrenor: str, uye_adi: str, baslangic: str) -> dict:
     with baglanti() as conn:
         cur = conn.execute(
             "INSERT INTO pt_takvimi (antrenor, uye_adi, baslangic, bitis) VALUES (?, ?, ?, ?)",
-            (kontrol["antrenor"], uye_adi, bas.isoformat(), (bas + SEANS_SURESI).isoformat()),
+            (kontrol["antrenor"], kontrol["uye_adi"], bas.isoformat(), (bas + SEANS_SURESI).isoformat()),
         )
         seans_id = cur.lastrowid
     return {
         "basarili": True,
         "seans_id": seans_id,
         "antrenor": kontrol["antrenor"],
-        "uye_adi": uye_adi,
+        "uye_adi": kontrol["uye_adi"],
         "baslangic": bas.isoformat(),
     }
 

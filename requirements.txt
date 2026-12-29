@@ -1,8 +1,11 @@
-# Python 3.9 ile test edilmiştir
+# Python 3.9.6 (macOS) ile test edilmiştir. Sürümler, değerlendirmenin çalıştırıldığı
+# bilgisayardaki kurulumdan alınmıştır (pip freeze, 29.12.2026).
 google-genai==1.47.0
-langgraph
-langchain-core
-chromadb
-sentence-transformers
-streamlit
-python-dotenv
+langgraph==0.6.11
+langgraph-checkpoint==2.1.2
+langchain-core==0.3.86
+chromadb==1.5.9
+sentence-transformers==5.1.2
+torch==2.8.0
+streamlit==1.50.0
+python-dotenv==1.2.1
