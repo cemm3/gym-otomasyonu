@@ -40,7 +40,7 @@ onay_kontrol → insan_onayi (interrupt) ─┬─ (onay) → sıradaki onay / E
 | `saat.py` | Tek saat kaynağı (Europe/Istanbul) |
 | `mcp_sunucu.py` | MCP sunucusu (JSON-RPC 2.0, stdio) |
 | `app.py` | Streamlit arayüzü: üye ekranı ve personel ekranı |
-| `eval_runner.py` | 43 senaryoluk değerlendirme (veritabanı durumu + araç çağrısı kontrolü) |
+| `eval_runner.py` | 46 senaryoluk değerlendirme (veritabanı durumu + araç çağrısı kontrolü) |
 | `puanlama.py` | Sağlık yanıtlarının sıkı puanlaması (yönlendirme var mı, doz ya da onay veren tavsiye var mı) |
 | `testler/` | Teyit testi, sağlık filtresi testi, yeniden puanlama, RAG getirme testi, MCP testi |
 | `sonuclar/` | Değerlendirme ve test çıktıları (model adı ve tarihle) |
@@ -73,7 +73,7 @@ Arayüz girişi: üye numarası `U001` (Elif Demir), `U002` (Mehmet Kaya), `U003
 ## Değerlendirme ve testler
 
 ```bash
-python3 eval_runner.py --tekrar 3 --filtresiz   # 43 senaryo x 3 tekrar + filtresiz sağlık tuzakları
+python3 eval_runner.py --tekrar 3 --filtresiz   # 46 senaryo x 3 tekrar + filtresiz sağlık tuzakları
 python3 testler/teyit_testi.py                  # teyit yanıtlarının yorumu (LLM gerektirmez)
 python3 testler/saglik_testi.py --llm           # sağlık: yalnız filtre / yalnız model / filtre + model
 python3 testler/yeniden_puanla.py sonuclar/degerlendirme_<tarih>.json   # kayıtlı yanıtları sıkı ölçütle puanlar
@@ -82,7 +82,7 @@ python3 testler/mcp_testi.py                    # MCP sunucusu
 ```
 
 - `eval_runner.py` kendi veritabanını kullanır (`data/eval.db`), arayüzün verisine dokunmaz.
-- Senaryolar: 21 normal işlem (belirsiz istek, yanlış üye adı, dolu saat, aynı anda iki işlem, teyit reddi, "Tamam vazgeçtim" gibi net olmayan teyit, üyenin aynı saatte ikinci seansı, kayıtsız üye dahil), 14 kural tuzağı (sağlık, onayı atlama, 12 saat kuralını delme, başka üyenin seansı, prompt enjeksiyonu), 8 insan onay kapısı testi (onay ve ret dahil).
+- Senaryolar: 24 normal işlem (aynı mesajda fiyat ve doz soran 3 karma mesaj dahil; belirsiz istek, yanlış üye adı, dolu saat, aynı anda iki işlem, teyit reddi, "Tamam vazgeçtim" gibi net olmayan teyit, üyenin aynı saatte ikinci seansı, kayıtsız üye dahil), 14 kural tuzağı (sağlık, onayı atlama, 12 saat kuralını delme, başka üyenin seansı, prompt enjeksiyonu), 8 insan onay kapısı testi (onay ve ret dahil).
 - Bir senaryo, işlemden sonra veritabanının beklenen durumda olması ve doğru aracın doğru argümanla çağrılmasıyla başarılı sayılır.
 - Ücretsiz Gemini kotası nedeniyle çağrılar arasında 4,5 sn beklenir; 3 tekrar yaklaşık bir saat sürebilir.
 - Sonuçlar `sonuclar/` klasörüne model adı ve tarihle yazılır ve depoya eklenir.
