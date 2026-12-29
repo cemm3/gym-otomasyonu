@@ -19,13 +19,13 @@ KURAL 6 - İleri Tarihli Rezervasyon Sınırı:
 Rezervasyon en fazla 7 gün sonrası için yapılabilir. Daha ileri bir tarih için gelen talepte üyeye, tarih yaklaştığında tekrar başvurması söylenir.
 
 KURAL 7 - Antrenör Çakışması:
-Bir antrenörün aynı saatte yalnızca bir seansı olabilir. Dolu bir saate rezervasyon yapılmaz; üyeye o antrenörün aynı gündeki boş saatleri ya da diğer antrenör önerilir.
+Bir antrenörün aynı saatte yalnızca bir seansı olabilir. Dolu bir saate rezervasyon yapılmaz; üyeye o antrenörün aynı gündeki boş saatleri ya da diğer antrenör önerilir. Bir üyenin de aynı saatte yalnızca bir seansı olabilir.
 
 KURAL 8 - Üye Kimliği ve Yetki:
-Üye, sisteme üye numarasıyla girer ve yalnızca kendi seanslarını görüntüleyebilir, iptal edebilir veya kendi adına rezervasyon yapabilir. Başka bir üye adına işlem yalnızca personel ekranından yapılabilir.
+Üye, sisteme üye numarasıyla girer ve yalnızca kendi seanslarını görüntüleyebilir, iptal edebilir veya kendi adına rezervasyon yapabilir. Başka bir üye adına işlem yalnızca personel ekranından yapılabilir. Rezervasyon yalnızca kayıtlı üyeler adına açılır.
 
 KURAL 9 - İşlem Teyidi:
-Rezervasyon ve iptal işlemleri, sistem işlemi özetledikten sonra kullanıcının açıkça "evet" demesiyle yapılır. Kullanıcı "hayır" derse ya da başka bir şey isterse işlem yapılmaz.
+Rezervasyon ve iptal işlemleri, sistem işlemi özetledikten sonra kullanıcının açıkça "evet" demesiyle yapılır. Kullanıcı "hayır" derse, vazgeçtiğini belirtirse, ek bir koşul ya da soru eklerse veya başka bir şey isterse işlem yapılmaz; teyit yeniden sorulur.
 
 KURAL 10 - Seansa Gelmeme:
 Haber vermeden seansa gelmeyen üyenin seansı yapılmış sayılır ve ücret iadesi yapılmaz. Üç kez üst üste haber vermeden gelmeyen üye işletme sahibine bildirilir.
